@@ -34,6 +34,7 @@ export function recoveryRedirect(origin: string, game: string | null) {
 
 type State = { marker: RecoveryMarker | null; completed: RecoveryMarker | null; pending: boolean; storageError: boolean };
 const listeners = new Set<() => void>();
+let validatingCallback = false;
 const incoming = new URLSearchParams(window.location.hash.slice(1));
 export const recoveryCallbackPresent = incoming.get('type') === 'recovery';
 let state: State = { marker: null, completed: null, pending: recoveryCallbackPresent, storageError: false };
@@ -72,7 +73,12 @@ window.addEventListener('storage', event => {
 // Register at module load, before auth initialization emits its queued recovery event.
 // Never await an auth method inside the auth callback (the client holds a lock).
 supabase.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT' && !finishInFlight) {
+    // Defer until outside the auth lock. Our own cleanup owns its marker removal.
+    setTimeout(() => { if (!finishInFlight) { try { clearRecovery(); } catch { /* remain gated */ } } }, 0);
+  }
   if (event !== 'PASSWORD_RECOVERY' || !session?.user) return;
+  validatingCallback = true;
   state = { ...state, pending: true }; emit();
   const id = session.user.id;
   setTimeout(() => {
@@ -83,9 +89,15 @@ supabase.auth.onAuthStateChange((event, session) => {
           try { storeRecovery({ userId: id, expiresAt: Date.now() + RECOVERY_WINDOW }); } catch { /* state carries storage error */ }
         }
       }
+      validatingCallback = false;
       state = { ...state, pending: false }; emit();
-    }).catch(() => { state = { ...state, pending: false }; emit(); });
+    }).catch(() => { validatingCallback = false; state = { ...state, pending: false }; emit(); });
   }, 0);
+});
+
+// Invalid or expired callbacks do not emit PASSWORD_RECOVERY; release the loading view.
+void supabase.auth.getSession().then(() => {
+  setTimeout(() => { if (state.pending && !validatingCallback) { state = { ...state, pending: false }; emit(); } }, 0);
 });
 
 // A single coordinator makes retries idempotent; completion is recorded before sign-out.

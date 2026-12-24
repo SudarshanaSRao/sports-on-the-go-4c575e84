@@ -25,7 +25,7 @@ export default function ForgotPassword() {
       if (error) {
         if (error.status === 429) throw new Error('Too many requests. Please wait before trying again.');
         // Do not expose whether an email corresponds to an account or its provider.
-        if (error.status === 400 || error.status === 422) { setSent(true); return; }
+        if (['user_not_found', 'email_not_confirmed', 'user_banned'].includes(error.code || '')) { setSent(true); return; }
         throw new Error('Could not send the recovery email. Please try again.');
       }
       setSent(true);

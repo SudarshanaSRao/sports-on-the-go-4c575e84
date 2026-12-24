@@ -2,10 +2,13 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ThemeProvider } from "./components/ThemeProvider";
+import { PasswordRecoveryBoundary } from "./components/PasswordRecoveryBoundary";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import { TermsVersionChecker } from "./components/TermsVersionChecker";
 import { useMobileViewport } from "./hooks/useMobileViewport";
 import { useScrollLockCleanup } from "./hooks/useScrollLockCleanup";
@@ -29,6 +32,13 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
+// Recovery is public; unmount legal checks to prevent stale requests covering recovery.
+const LegalGate = ({ children }: { children: React.ReactNode }) => {
+  const { pathname } = useLocation();
+  return pathname === '/reset-password' || pathname === '/forgot-password'
+    ? <>{children}</> : <TermsVersionChecker>{children}</TermsVersionChecker>;
+};
+
 const App = () => {
   // Enable mobile viewport optimization
   useMobileViewport();
@@ -43,11 +53,14 @@ const App = () => {
           <Sonner />
           <BrowserRouter>
             <AuthProvider>
-              <TermsVersionChecker>
+              <PasswordRecoveryBoundary>
+              <LegalGate>
                 <div className="min-h-screen">
                   <Routes>
                     <Route path="/" element={<Index />} />
                     <Route path="/auth" element={<Auth />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route path="/reset-password" element={<ResetPassword />} />
                     <Route path="/auth-callback" element={<AuthCallback />} />
                     <Route path="/google-consent" element={<GoogleConsent />} />
                     <Route path="/setup-username" element={<SetupUsername />} />
@@ -65,7 +78,8 @@ const App = () => {
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </div>
-              </TermsVersionChecker>
+              </LegalGate>
+              </PasswordRecoveryBoundary>
             </AuthProvider>
           </BrowserRouter>
         </TooltipProvider>
